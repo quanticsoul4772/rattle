@@ -1,7 +1,8 @@
 //! UUIDs against the RFC 9562 layout: the canonical text form, the nil
-//! and max UUIDs, version and variant, version 4 and version 7 from
-//! known inputs, malformed text, byte-order comparison, the
-//! monotonicity of `GeneratorV7`, and the random-source error paths.
+//! and max UUIDs, version and variant, version 4, version 5 and
+//! version 7 from known inputs, the namespaces, malformed text,
+//! byte-order comparison, the monotonicity of `GeneratorV7`, and the
+//! random-source error paths.
 
 use crate::{Error, GeneratorV7, Uuid, Variant};
 
@@ -387,6 +388,77 @@ fn the_vectors_of_appendix_a_have_their_version_and_variant() {
         assert_eq!(uuid.variant(), Variant::Rfc9562, "{text}");
         assert_eq!(uuid.to_string(), text.to_ascii_lowercase());
     }
+}
+
+/// Table 3 of RFC 9562 (section 6.6), row by row.
+#[test]
+fn the_namespaces_are_those_of_table_3() {
+    for (namespace, text) in [
+        (Uuid::NAMESPACE_DNS, "6ba7b810-9dad-11d1-80b4-00c04fd430c8"),
+        (Uuid::NAMESPACE_URL, "6ba7b811-9dad-11d1-80b4-00c04fd430c8"),
+        (Uuid::NAMESPACE_OID, "6ba7b812-9dad-11d1-80b4-00c04fd430c8"),
+        (Uuid::NAMESPACE_X500, "6ba7b814-9dad-11d1-80b4-00c04fd430c8"),
+    ] {
+        assert_eq!(namespace.to_string(), text);
+    }
+}
+
+/// Appendix A.4: the version 5 vector is made from its namespace and its
+/// name (figure 23), and the digest on the way is the one of figure 22.
+#[test]
+fn the_version_5_vector_of_appendix_a_is_made_from_its_name() {
+    let namespace = Uuid::parse("6ba7b810-9dad-11d1-80b4-00c04fd430c8").unwrap();
+    let name = b"www.example.com";
+
+    let mut message = namespace.as_bytes().to_vec();
+    message.extend_from_slice(name);
+    let digest = crypto::sha1::sha1(&message);
+    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(hex, "2ed6657de927468b55e12665a8aea6a22dee3e35");
+
+    let uuid = Uuid::new_v5(&namespace, name);
+    assert_eq!(uuid.to_string(), "2ed6657d-e927-568b-95e1-2665a8aea6a2");
+    assert_eq!(uuid.version(), 5);
+    assert_eq!(uuid.variant(), Variant::Rfc9562);
+}
+
+/// Version 5 in the layout of RFC 9562 (section 5.5), for names of any
+/// bytes around the block edges of SHA-1: the version is 5, the variant
+/// is `10`, and the other 122 bits are the digest's.
+#[test]
+fn version5_sets_the_version_and_variant_and_keeps_the_rest_of_the_digest() {
+    let namespace = Uuid::NAMESPACE_URL;
+    // With the 16 bytes of the namespace, 39 and 40 are the last length
+    // whose padding fits in one block and the first that needs a second,
+    // and 48 fills a block.
+    for len in [0usize, 1, 2, 3, 39, 40, 47, 48, 49, 112, 1000] {
+        let name: Vec<u8> = (0..len).map(|i| (255 - i % 256) as u8).collect();
+        let mut message = namespace.as_bytes().to_vec();
+        message.extend_from_slice(&name);
+        let digest = crypto::sha1::sha1(&message);
+
+        let uuid = Uuid::new_v5(&namespace, &name);
+        assert_eq!(uuid.version(), 5, "{len} bytes");
+        assert_eq!(uuid.variant(), Variant::Rfc9562, "{len} bytes");
+        let bytes = uuid.as_bytes();
+        assert_eq!(&bytes[..6], &digest[..6], "{len} bytes");
+        assert_eq!(bytes[6] & 0x0F, digest[6] & 0x0F, "{len} bytes");
+        assert_eq!(bytes[7], digest[7], "{len} bytes");
+        assert_eq!(bytes[8] & 0x3F, digest[8] & 0x3F, "{len} bytes");
+        assert_eq!(&bytes[9..], &digest[9..16], "{len} bytes");
+    }
+}
+
+/// RFC 9562, section 6.5: the same name in the same namespace gives an
+/// equal UUID, and another name or another namespace a different one.
+#[test]
+fn version5_depends_on_the_namespace_and_the_name_alone() {
+    let uuid = Uuid::new_v5(&Uuid::NAMESPACE_DNS, b"www.example.com");
+    assert_eq!(uuid, Uuid::new_v5(&Uuid::NAMESPACE_DNS, b"www.example.com"));
+    assert_ne!(uuid, Uuid::new_v5(&Uuid::NAMESPACE_DNS, b"www.example.com."));
+    assert_ne!(uuid, Uuid::new_v5(&Uuid::NAMESPACE_URL, b"www.example.com"));
+    // A UUID that this crate made is a namespace too.
+    assert_ne!(uuid, Uuid::new_v5(&uuid, b"www.example.com"));
 }
 
 /// Appendix A.6: the version 7 vector is built from its time and its

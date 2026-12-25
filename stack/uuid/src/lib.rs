@@ -3,7 +3,8 @@
 //! Owns: the `Uuid` type (128 bits, ordered as its bytes), parsing and
 //! formatting the canonical 8-4-4-4-12 text form in either case on input
 //! and lower case on output, the nil and max UUIDs, the version and
-//! variant, version 4 from the operating system's random source, and
+//! variant, version 4 from the operating system's random source,
+//! version 5 from a namespace and a name, and
 //! version 7 from a Unix time in milliseconds plus random bytes, with a
 //! generator that stays strictly increasing within one millisecond and
 //! when the clock goes back. Never absorbs: the clock (a Unix time is an
@@ -19,6 +20,9 @@
 //! - `new_v4` sets the version and variant bits and uses only the OS
 //!   random source: when there is none, it returns an `Error`, never a
 //!   predictable value.
+//! - `new_v5` gives the same UUID for the same namespace and name each
+//!   time: the start of their SHA-1 digest, with the version and variant
+//!   bits set.
 //! - `new_v7` writes the 48-bit Unix time and the random fields in the
 //!   layout RFC 9562 defines. `GeneratorV7` returns strictly
 //!   increasing UUIDs within one millisecond and when the clock goes
@@ -81,6 +85,24 @@ impl Uuid {
 
     /// The max UUID: all one bits.
     pub const MAX: Uuid = Uuid([0xFF; 16]);
+
+    /// The namespace of domain names, for [`Uuid::new_v5`] (RFC 9562,
+    /// table 3).
+    pub const NAMESPACE_DNS: Uuid =
+        Uuid([0x6B, 0xA7, 0xB8, 0x10, 0x9D, 0xAD, 0x11, 0xD1, 0x80, 0xB4, 0x00, 0xC0, 0x4F, 0xD4, 0x30, 0xC8]);
+
+    /// The namespace of URLs (RFC 9562, table 3).
+    pub const NAMESPACE_URL: Uuid =
+        Uuid([0x6B, 0xA7, 0xB8, 0x11, 0x9D, 0xAD, 0x11, 0xD1, 0x80, 0xB4, 0x00, 0xC0, 0x4F, 0xD4, 0x30, 0xC8]);
+
+    /// The namespace of ISO object identifiers, OIDs (RFC 9562, table 3).
+    pub const NAMESPACE_OID: Uuid =
+        Uuid([0x6B, 0xA7, 0xB8, 0x12, 0x9D, 0xAD, 0x11, 0xD1, 0x80, 0xB4, 0x00, 0xC0, 0x4F, 0xD4, 0x30, 0xC8]);
+
+    /// The namespace of X.500 distinguished names (RFC 9562, table 3). It
+    /// ends its first group in 14: the RFC leaves 13 undefined.
+    pub const NAMESPACE_X500: Uuid =
+        Uuid([0x6B, 0xA7, 0xB8, 0x14, 0x9D, 0xAD, 0x11, 0xD1, 0x80, 0xB4, 0x00, 0xC0, 0x4F, 0xD4, 0x30, 0xC8]);
 
     /// The UUID from its 16 bytes, in big-endian order.
     pub fn from_bytes(bytes: [u8; 16]) -> Uuid {
@@ -169,6 +191,29 @@ impl Uuid {
         let mut bytes = random;
         bytes[6] = (bytes[6] & 0x0F) | 0x40;
         bytes[8] = (bytes[8] & 0x3F) | 0x80;
+        Uuid(bytes)
+    }
+
+    /// Version 5 (name-based) from a namespace and the bytes of a name
+    /// (RFC 9562): the first 16 bytes of the SHA-1 digest of the
+    /// namespace's bytes followed by the name's, with the version and
+    /// variant bits set. The same namespace and name give the same UUID
+    /// each time.
+    ///
+    /// The name is hashed as it is given, so the caller picks one spelling
+    /// of it: `example.com` and `Example.com` give different UUIDs. Anyone
+    /// who knows both inputs can make the same UUID, so it is no secret,
+    /// and SHA-1 collisions can be made, so it proves nothing about a name
+    /// that someone else chose.
+    pub fn new_v5(namespace: &Uuid, name: &[u8]) -> Uuid {
+        let mut hash = crypto::sha1::Sha1::new();
+        hash.update(namespace.as_bytes());
+        hash.update(name);
+        let digest = hash.finish();
+        let mut bytes = [0u8; 16];
+        bytes.copy_from_slice(&digest[..16]);
+        bytes[6] = 0x50 | (digest[6] & 0x0F);
+        bytes[8] = 0x80 | (digest[8] & 0x3F);
         Uuid(bytes)
     }
 

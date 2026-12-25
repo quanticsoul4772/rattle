@@ -13288,6 +13288,20 @@ CONTROLS = [
     ("uuid", "uuid/src/lib.rs",
      "if next_rand >= (1u128 << 74) {", "if next_rand >= (1u128 << 75) {",
      "the_generator_reports_exhaustion_and_keeps_its_state"),
+    # uuid (#1760): what a version 5 hashes, and its version and variant bits
+    ("uuid", "uuid/src/lib.rs",
+     "        hash.update(namespace.as_bytes());\n        hash.update(name);\n", "        hash.update(name);\n        hash.update(namespace.as_bytes());\n",
+     ("the_version_5_vector_of_appendix_a_is_made_from_its_name", "version5_sets_the_version_and_variant_and_keeps_the_rest_of_the_digest")),
+    ("uuid", "uuid/src/lib.rs",
+     # (not seen by the vector of the RFC, whose digest has only bits of 0x5 in that place)
+     "bytes[6] = 0x50 | (digest[6] & 0x0F);", "bytes[6] = 0x50 | digest[6];",
+     "version5_sets_the_version_and_variant_and_keeps_the_rest_of_the_digest"),
+    ("uuid", "uuid/src/lib.rs",
+     "bytes[8] = 0x80 | (digest[8] & 0x3F);", "bytes[8] = digest[8] & 0x3F;",
+     ("the_version_5_vector_of_appendix_a_is_made_from_its_name", "version5_sets_the_version_and_variant_and_keeps_the_rest_of_the_digest")),
+    ("uuid", "uuid/src/lib.rs",
+     "0xB8, 0x14, 0x9D", "0xB8, 0x13, 0x9D",
+     "the_namespaces_are_those_of_table_3"),
     # csv (#1184): the formula guard and the field limit
     ("csv", "csv/src/writer.rs",
      "Some('=' | '+' | '-' | '@' | '\\t' | '\\r')", "Some('=' | '+' | '-' | '\\t' | '\\r')",
