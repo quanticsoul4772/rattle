@@ -3154,9 +3154,14 @@ rows:
     area: frontend
     feature: "Islands: only the interactive parts of a page are shipped and hydrated"
     rust: "Rust UI libraries: islands"
-    openrattle: "No"
+    openrattle: "Yes"
     issue: 1368
-    reason: "A page hydrates as one tree."
+    origin: fork
+    evidence: [stack/ui/src/island.rs, stack/ui-web/islands.js, stack/ui-web/src/hydration.rs, stack/ui-web/examples/islands.rs]
+    test_file: stack/ui-web/test_islands.py
+    test_name: run
+    reason: "island: in markup! marks a part of a static page; the Wasm holds that part and not the static sections, and stack/ui-web/test_islands.py checks both and runs it in Chrome."
+    achieved_at: 2026-12-25
   - id: ui-query-cache
     area: frontend
     feature: "Cached server data with refetch and invalidation"
@@ -3763,7 +3768,9 @@ rows:
     rust: "Rust UI libraries: rich text editing"
     openrattle: "No"
     issue: 1458
-    reason: "Not built yet: nothing in stack/ui, stack/ui-state or stack/ui-primitives provides it."
+    reason: "The document of the editor is there, with no browser: stack/ui-primitives/src/rich_text.rs has the blocks, bold, italic and links, the selection, undo by the word, compositions of an input method, and the reading of pasted HTML. It stays No: nothing takes typing in a page yet, and the issue asks for browser tests of typing, undo, pasting hostile HTML and an input method."
+    done_steps: [the document with its edits and undo, pasted HTML read down to what the editor knows]
+    open_steps: [the surface that takes typing in a browser, browser tests of typing and undo and pasting and an input method]
   - id: ui-charts
     area: frontend
     feature: "Chart components"
@@ -3774,6 +3781,17 @@ rows:
     test_file: stack/ui-charts/src/tests/table.rs
     test_name: the_table_has_the_same_numbers_for_a_screen_reader
     achieved_at: 2026-12-23
+  - id: ui-histogram
+    area: frontend
+    feature: "Histograms of measurements"
+    rust: "Rust UI libraries: histogram charts"
+    openrattle: "Yes"
+    issue: 1754
+    origin: fork
+    evidence: [stack/ui-charts/src/histogram.rs]
+    test_file: stack/ui-charts/src/tests/histogram.rs
+    test_name: measurements_on_an_edge_are_counted_once
+    achieved_at: 2026-12-24
   - id: ui-dark-mode
     area: frontend
     feature: "Dark mode that follows the system"
@@ -4422,27 +4440,38 @@ rows:
     area: compute
     feature: "32-bit float maths in kernels"
     rust: "Rust GPU and Python crates"
-    openrattle: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [rattle/compiler/backend/ptx/src/values.rt, rattle/docs/REFERENCE.md]
+    test_file: rattle/tests/ptx/run.py
+    test_name: compare
     issue: 1445
-    reason: "The kernels of rattle/examples/ptx-host use it; Rattle code cannot yet."
-    done_steps: [NVIDIA - kernels written by hand use it]
-    open_steps: [NVIDIA - the same from Rattle code, Other chips - the same for the other makers]
+    reason: "Rattle f32 arithmetic, comparisons and conversions on NVIDIA sm_70 and newer. Tested against the CPU on an RTX 3090."
+    achieved_at: 2026-12-25
   - id: compute-float16
     area: compute
     feature: "16-bit float maths in kernels (FP16 and BF16)"
     rust: "Rust GPU and Python crates"
-    openrattle: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [rattle/compiler/backend/ptx/src/builtins.rt, rattle/docs/REFERENCE.md]
+    test_file: rattle/tests/ptx/narrow.py
+    test_name: native_arithmetic
     issue: 1445
-    reason: "rattle/examples/ptx-host has FP16 matrix products through cuBLAS, from a Rust host."
-    done_steps: [NVIDIA - FP16 matrix products through cuBLAS]
-    open_steps: [NVIDIA - BF16, NVIDIA - the same from Rattle code, Other chips - the same for the other makers]
+    reason: "Native FP16 and BF16 add, subtract, multiply and fused multiply-add on NVIDIA. BF16 requires sm_80 or newer. Comparisons and division use explicit widening."
+    achieved_at: 2026-12-25
   - id: compute-int8
     area: compute
     feature: "8-bit integer maths in kernels"
     rust: "Rust GPU and Python crates"
-    openrattle: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [rattle/compiler/backend/ptx/src/values.rt, rattle/docs/REFERENCE.md]
+    test_file: rattle/tests/ptx/run.py
+    test_name: compare
     issue: 1445
-    reason: "Not built yet."
+    reason: "Rattle i8 and u8 operations on NVIDIA sm_70 and newer. All pairs of bytes tested against the CPU on an RTX 3090."
+    achieved_at: 2026-12-25
   - id: compute-matrix-units
     area: compute
     feature: "Use the matrix units of a chip"
